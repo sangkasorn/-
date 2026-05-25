@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ห้องเรียนดนตรีไทย</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { overflow: hidden; background: #1a0a00; font-family: 'Sarabun', sans-serif; }
+  #canvas-container { width: 100vw; height: 100vh; display: block; }
+  canvas { display: block; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+
+  /* HUD */
+  #hud {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 10;
+  }
+
+  #title-banner {
+    position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+    background: linear-gradient(135deg, rgba(120,60,0,0.92), rgba(180,100,10,0.85));
+    border: 2px solid #e8a020;
+    border-radius: 12px;
+    padding: 10px 28px;
+    color: #ffe8a0;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.7);
+    box-shadow: 0 4px 24px rgba(220,140,0,0.4), inset 0 1px 0 rgba(255,220,100,0.3);
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  #title-banner span { font-size: 22px; margin-right: 6px; }
+
+  #controls-hint {
+    position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 12px;
+    pointer-events: none;
+  }
+  .hint-pill {
+    background: rgba(30,15,0,0.82);
+    border: 1px solid rgba(200,130,30,0.5);
+    border-radius: 20px;
+    padding: 6px 14px;
+    color: #d4a050;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  /* Upload Panel */
+  #upload-panel {
+    position: fixed; right: 20px; top: 50%; transform: translateY(-50%);
+    background: linear-gradient(160deg, rgba(40,18,2,0.97), rgba(70,30,5,0.97));
+    border: 1px solid #c87820;
+    border-radius: 16px;
+    padding: 20px 16px;
+    width: 200px;
+    pointer-events: all;
+    z-index: 20;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,200,80,0.15);
+  }
+  #upload-panel h3 {
+    color: #f0c060;
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+    margin-bottom: 14px;
+    letter-spacing: 1px;
+    border-bottom: 1px solid rgba(200,130,30,0.4);
+    padding-bottom: 10px;
+  }
+  .frame-slot {
+    background: rgba(20,8,0,0.8);
+    border: 1.5px dashed rgba(200,130,30,0.5);
+    border-radius: 10px;
+    padding: 10px 8px;
+    margin-bottom: 10px;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-align: center;
+    pointer-events: all;
+    position: relative;
+    overflow: hidden;
+  }
+  .frame-slot:hover {
+    border-color: #e8a020;
+    background: rgba(80,35,5,0.7);
+    transform: scale(1.02);
+  }
+  .frame-slot.has-image { border-style: solid; border-color: #e8a020; }
+  .frame-slot img {
+    width: 100%; height: 70px; object-fit: cover; border-radius: 6px;
+    display: block; margin-bottom: 4px;
+  }
+  .frame-slot .slot-label {
+    color: #c09040;
+    font-size: 11px;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+  }
+  .frame-slot .slot-label .icon { font-size: 22px; }
+  .frame-slot input[type="file"] {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  }
+  .slot-name { color: #f0c060; font-size: 11px; font-weight: 600; margin-bottom: 3px; }
+
+  #panel-toggle {
+    position: fixed; right: 236px; top: 50%; transform: translateY(-50%);
+    background: rgba(120,60,0,0.9);
+    border: 1px solid #c87820;
+    border-radius: 10px 0 0 10px;
+    width: 28px; height: 48px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; pointer-events: all; z-index: 21;
+    color: #f0c060; font-size: 16px;
+    transition: background 0.2s;
+  }
+  #panel-toggle:hover { background: rgba(180,90,10,0.9); }
+
+  /* Minimap */
+  #minimap {
+    position: fixed; bottom: 72px; left: 20px;
+    width: 110px; height: 110px;
+    background: rgba(20,8,0,0.85);
+    border: 1px solid rgba(200,130,30,0.5);
+    border-radius: 10px;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  #minimap canvas { width: 110px; height: 110px; }
+
+  #minimap-label {
+    position: absolute; top: 4px; left: 0; right: 0;
+    text-align: center; color: #c09040; font-size: 9px; letter-spacing: 1px;
+    pointer-events: none;
+  }
+
+  @import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap');
+</style>
+</head>
+<body>
+
+<div id="canvas-container">
+  <canvas id="three-canvas"></canvas>
+</div>
+
+<div id="hud">
+  <div id="title-banner"><span>🎵</span> ห้องเรียนดนตรีไทย</div>
+
+  <div id="controls-hint">
+    <div class="hint-pill">🖱 คลิกลาก — หมุนมุมมอง</div>
+    <div class="hint-pill">⬆⬇ เลื่อนขึ้น-ลง — เข้า-ออก</div>
+    <div class="hint-pill">WASD / ลูกศร — เดินรอบห้อง</div>
+  </div>
+</div>
+
+<!-- Upload Panel -->
+<div id="upload-panel">
+  <h3>🖼 แขวนรูปบนผนัง</h3>
+
+  <div class="slot-name">กรอบที่ 1 — ผนังหน้า</div>
+  <div class="frame-slot" id="slot-0">
+    <div class="slot-label">
+      <span class="icon">📷</span>
+      <span>อัปโหลดรูป</span>
+    </div>
+    <input type="file" accept="image/*" onchange="uploadToFrame(0, this)">
+  </div>
+
+  <div class="slot-name">กรอบที่ 2 — ผนังซ้าย</div>
+  <div class="frame-slot" id="slot-1">
+    <div class="slot-label">
+      <span class="icon">📷</span>
+      <span>อัปโหลดรูป</span>
+    </div>
+    <input type="file" accept="image/*" onchange="uploadToFrame(1, this)">
+  </div>
+
+  <div class="slot-name">กรอบที่ 3 — ผนังขวา</div>
+  <div class="frame-slot" id="slot-2">
+    <div class="slot-label">
+      <span class="icon">📷</span>
+      <span>อัปโหลดรูป</span>
+    </div>
+    <input type="file" accept="image/*" onchange="uploadToFrame(2, this)">
+  </div>
+</div>
+
+<div id="panel-toggle" onclick="togglePanel()">◀</div>
+
+<div id="minimap">
+  <canvas id="minimap-canvas" width="110" height="110"></canvas>
+  <div id="minimap-label">แผนที่ห้อง</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ===================== SCENE SETUP =====================
+const canvas = document.getElementById('three-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x1a0800, 8, 28);
+scene.background = new THREE.Color(0x1a0800);
+
+const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 50);
+camera.position.set(0, 1.65, 5);
+camera.lookAt(0, 1.4, 0);
+
+// ===================== CANVAS TEXTURES =====================
+function makeCanvasTexture(w, h, drawFn) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  drawFn(c.getContext('2d'));
+  return new THREE.CanvasTexture(c);
+}
+
+// Wood floor texture
+const floorTex = makeCanvasTexture(512, 512, ctx => {
+  ctx.fillStyle = '#5a3010';
+  ctx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 12; i++) {
+    const y = (512 / 12) * i;
+    const h2 = 512 / 12 - 2;
+    const shade = `hsl(25,${55 + (i%3)*8}%,${22 + (i%4)*3}%)`;
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, y, 512, h2);
+    // grain lines
+    ctx.strokeStyle = `rgba(0,0,0,0.18)`;
+    ctx.lineWidth = 0.8;
+    for (let g = 0; g < 18; g++) {
+      ctx.beginPath();
+      ctx.moveTo(Math.random()*512, y);
+      ctx.lineTo(Math.random()*512, y + h2);
+      ctx.stroke();
+    }
+  }
+  // plank dividers
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+  ctx.lineWidth = 1.5;
+  for (let i = 1; i < 12; i++) {
+    ctx.beginPath(); ctx.moveTo(0, (512/12)*i); ctx.lineTo(512, (512/12)*i); ctx.stroke();
+  }
+});
+floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
+floorTex.repeat.set(5, 5);
+
+// Wall texture — warm plaster with Thai ornament pattern
+const wallTex = makeCanvasTexture(512, 512, ctx => {
+  // base warm cream
+  const grad = ctx.createLinearGradient(0,0,512,512);
+  grad.addColorStop(0, '#c8a060');
+  grad.addColorStop(0.5, '#b8900a');  
+  grad.addColorStop(1, '#a07820');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0,0,512,512);
+  // subtle noise
+  for (let i = 0; i < 4000; i++) {
+    ctx.fillStyle = `rgba(0,0,0,${Math.random()*0.06})`;
+    ctx.fillRect(Math.random()*512, Math.random()*512, 2, 2);
+  }
+  // Thai geometric border pattern
+  ctx.strokeStyle = 'rgba(255,210,80,0.4)';
+  ctx.lineWidth = 1.5;
+  const step = 32;
+  for (let x = 0; x < 512; x += step) {
+    for (let y = 0; y < 512; y += step) {
+      ctx.beginPath();
+      ctx.moveTo(x+step/2, y);
+      ctx.lineTo(x+step, y+step/2);
+      ctx.lineTo(x+step/2, y+step);
+      ctx.lineTo(x, y+step/2);
+      ctx.closePath();
+      ctx.stroke();
+    }
+  }
+});
+wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping;
+wallTex.repeat.set(3, 2);
+
+// Ceiling texture
+const ceilTex = makeCanvasTexture(512, 512, ctx => {
+  ctx.fillStyle = '#3a2005';
+  ctx.fillRect(0,0,512,512);
+  // beam grid
+  ctx.fillStyle = '#2a1500';
+  for (let x = 0; x < 512; x += 128) ctx.fillRect(x, 0, 14, 512);
+  for (let y = 0; y < 512; y += 128) ctx.fillRect(0, y, 512, 14);
+  // gold accents on beams
+  ctx.strokeStyle = 'rgba(200,150,30,0.4)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < 512; x += 128) { ctx.beginPath(); ctx.moveTo(x+1,0); ctx.lineTo(x+1,512); ctx.stroke(); }
+});
+ceilTex.wrapS = ceilTex.wrapT = THREE.RepeatWrapping;
+ceilTex.repeat.set(2,2);
+
+// ===================== ROOM GEOMETRY =====================
+const ROOM_W = 14, ROOM_H = 4, ROOM_D = 12;
+
+const matFloor = new THREE.MeshLambertMaterial({ map: floorTex });
+const matWall  = new THREE.MeshLambertMaterial({ map: wallTex, side: THREE.BackSide });
+const matCeil  = new THREE.MeshLambertMaterial({ map: ceilTex });
+
+// Floor
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), matFloor);
+floor.rotation.x = -Math.PI/2; floor.receiveShadow = true;
+scene.add(floor);
+
+// Walls & ceiling via a box (inside)
+const roomBox = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W, ROOM_H, ROOM_D), matWall);
+roomBox.position.y = ROOM_H/2;
+scene.add(roomBox);
+
+// Ceiling separate
+const ceil = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), matCeil);
+ceil.rotation.x = Math.PI/2; ceil.position.y = ROOM_H; ceil.receiveShadow = true;
+scene.add(ceil);
+
+// ===================== THAI ORNAMENT — TRIM / BORDER =====================
+function makeWainscot(w, h, d, color) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d),
+    new THREE.MeshLambertMaterial({ color }));
+  return m;
+}
+// skirting boards
+const skirtMat = new THREE.MeshLambertMaterial({ color: 0x8b5e1a });
+[
+  [ROOM_W, 0.12, 0.08, 0, 0.06, -ROOM_D/2+0.04],
+  [ROOM_W, 0.12, 0.08, 0, 0.06, ROOM_D/2-0.04],
+  [0.08, 0.12, ROOM_D, -ROOM_W/2+0.04, 0.06, 0],
+  [0.08, 0.12, ROOM_D, ROOM_W/2-0.04, 0.06, 0],
+].forEach(([w,h,d,x,y,z]) => {
+  const s = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), skirtMat);
+  s.position.set(x,y,z); scene.add(s);
+});
+
+// Crown molding (top trim)
+const crownMat = new THREE.MeshLambertMaterial({ color: 0xd4a010 });
+[
+  [ROOM_W, 0.15, 0.1, 0, ROOM_H-0.07, -ROOM_D/2+0.05],
+  [ROOM_W, 0.15, 0.1, 0, ROOM_H-0.07, ROOM_D/2-0.05],
+  [0.1, 0.15, ROOM_D, -ROOM_W/2+0.05, ROOM_H-0.07, 0],
+  [0.1, 0.15, ROOM_D, ROOM_W/2-0.05, ROOM_H-0.07, 0],
+].forEach(([w,h,d,x,y,z]) => {
+  const c2 = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), crownMat);
+  c2.position.set(x,y,z); scene.add(c2);
+});
+
+// ===================== THAI LANTERNS (ceiling) =====================
+function makeThaiLantern(x, y, z) {
+  const g = new THREE.Group();
+  // body — octagonal lantern
+  const body = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18, 0.18, 0.35, 8),
+    new THREE.MeshLambertMaterial({ color: 0xcc2200, emissive: 0x661100 })
+  );
+  g.add(body);
+  // gold rings
+  [0.15, -0.15].forEach(dy => {
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.19, 0.02, 6, 12),
+      new THREE.MeshLambertMaterial({ color: 0xffd700, emissive: 0x886600 })
+    );
+    ring.position.y = dy; g.add(ring);
+  });
+  // tassel
+  const tassel = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.02, 0.01, 0.4, 6),
+    new THREE.MeshLambertMaterial({ color: 0xffaa00 })
+  );
+  tassel.position.y = -0.37; g.add(tassel);
+  // string
+  const str = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.01, 0.01, 0.5, 4),
+    new THREE.MeshLambertMaterial({ color: 0x8b6914 })
+  );
+  str.position.y = 0.42; g.add(str);
+  // light
+  const light = new THREE.PointLight(0xff9933, 1.2, 5);
+  light.position.y = 0; g.add(light);
+  g.position.set(x, y, z);
+  return g;
+}
+[[-3.5, ROOM_H-0.55, -2], [3.5, ROOM_H-0.55, -2],
+ [-3.5, ROOM_H-0.55, 2], [3.5, ROOM_H-0.55, 2],
+ [0, ROOM_H-0.55, 0]].forEach(([x,y,z]) => scene.add(makeThaiLantern(x,y,z)));
+
+// ===================== INSTRUMENTS =====================
+
+// Ranat (xylophone) on table
+function makeRanat(x, z) {
+  const g = new THREE.Group();
+  // legs
+  const legMat = new THREE.MeshLambertMaterial({ color: 0x5a2d00 });
+  [[-0.55,0.55],[-0.55,-0.55],[0.55,0.55],[0.55,-0.55]].forEach(([lx,lz]) => {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,0.6,6), legMat);
+    leg.position.set(lx, 0.3, lz); g.add(leg);
+  });
+  // body box
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(1.3, 0.12, 1.2),
+    new THREE.MeshLambertMaterial({ color: 0x8b4500 })
+  );
+  body.position.y = 0.66; g.add(body);
+  // bars (ranat keys)
+  for (let i = 0; i < 10; i++) {
+    const bar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 0.06, 0.9),
+      new THREE.MeshLambertMaterial({ color: new THREE.Color().setHSL(0.08, 0.6, 0.5 + i*0.02) })
+    );
+    bar.position.set(-0.5 + i*0.11, 0.76, 0); g.add(bar);
+  }
+  g.position.set(x, 0, z);
+  return g;
+}
+scene.add(makeRanat(-3, -1));
+
+// Khong wong (gong circle) — wall decoration version
+function makeGongCircle(x, y, z) {
+  const g = new THREE.Group();
+  const frameMat = new THREE.MeshLambertMaterial({ color: 0x7a3d00 });
+  const frame = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.06, 6, 32), frameMat);
+  frame.rotation.y = Math.PI/2; g.add(frame);
+  for (let i = 0; i < 14; i++) {
+    const angle = (i / 14) * Math.PI * 2;
+    const gong = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.1, 0.1, 0.06, 12),
+      new THREE.MeshLambertMaterial({ color: 0xd4a010, emissive: 0x443000 })
+    );
+    gong.rotation.z = Math.PI/2;
+    gong.position.set(0, Math.sin(angle)*0.88, Math.cos(angle)*0.88);
+    g.add(gong);
+  }
+  g.position.set(x, y, z);
+  return g;
+}
+scene.add(makeGongCircle(-ROOM_W/2 + 0.18, 2.0, 0));
+
+// Saw (fiddle) on stand
+function makeSaw(x, z) {
+  const g = new THREE.Group();
+  // neck
+  const neck = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.025, 0.025, 1.0, 8),
+    new THREE.MeshLambertMaterial({ color: 0x6b3200 })
+  );
+  neck.position.y = 0.7; g.add(neck);
+  // body — coconut shell shape
+  const body = new THREE.Mesh(
+    new THREE.SphereGeometry(0.18, 12, 12),
+    new THREE.MeshLambertMaterial({ color: 0x3a1800 })
+  );
+  body.position.y = 0.22; g.add(body);
+  // stand
+  const stand = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.02, 0.05, 0.28, 6),
+    new THREE.MeshLambertMaterial({ color: 0x8b6914 })
+  );
+  stand.position.y = 0.14; g.add(stand);
+  g.position.set(x, 0, z);
+  return g;
+}
+scene.add(makeSaw(3.5, -0.5));
+scene.add(makeSaw(3.5, 0.5));
+
+// Thon (drum) on floor
+function makeDrum(x, z) {
+  const g = new THREE.Group();
+  const drumBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.22, 0.18, 0.55, 16),
+    new THREE.MeshLambertMaterial({ color: 0x7a3800 })
+  );
+  drumBody.position.y = 0.28; g.add(drumBody);
+  const head = new THREE.Mesh(
+    new THREE.CircleGeometry(0.22, 16),
+    new THREE.MeshLambertMaterial({ color: 0xd4b070 })
+  );
+  head.rotation.x = -Math.PI/2; head.position.y = 0.56; g.add(head);
+  g.position.set(x, 0, z);
+  return g;
+}
+scene.add(makeDrum(0, -2.5));
+scene.add(makeDrum(0.7, -2.5));
+
+// Ching (small cymbals) — hanging decoration
+function makeChing(x, y, z) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshLambertMaterial({ color: 0xd4a010, emissive: 0x442200 });
+  const c1 = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.04, 16), mat);
+  c1.position.set(-0.15, 0, 0); g.add(c1);
+  const c2 = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.04, 16), mat);
+  c2.position.set(0.15, 0, 0); g.add(c2);
+  g.position.set(x, y, z);
+  return g;
+}
+scene.add(makeChing(0, 1.2, -ROOM_D/2+0.3));
+
+// ===================== TEACHER TABLE =====================
+function makeTable(x, z) {
+  const g = new THREE.Group();
+  const tabMat = new THREE.MeshLambertMaterial({ color: 0x6b3000 });
+  const top = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.08, 0.9), tabMat);
+  top.position.y = 0.76; g.add(top);
+  [[-0.85, -0.35],[0.85,-0.35],[-0.85,0.35],[0.85,0.35]].forEach(([lx,lz]) => {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07,0.76,0.07),
+      new THREE.MeshLambertMaterial({ color: 0x5a2800 }));
+    leg.position.set(lx, 0.38, lz); g.add(leg);
+  });
+  // sheet music on table
+  const paper = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.005, 0.35),
+    new THREE.MeshLambertMaterial({ color: 0xf5e8c0 }));
+  paper.position.set(0, 0.805, 0); g.add(paper);
+  g.position.set(x, 0, z);
+  return g;
+}
+scene.add(makeTable(0, -ROOM_D/2 + 1.5));
+
+// ===================== STUDENT SEATING MATS =====================
+const matMaterial = new THREE.MeshLambertMaterial({ color: 0xc04010 });
+for (let row = 0; row < 3; row++) {
+  for (let col = 0; col < 4; col++) {
+    const mat = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.04, 0.5), matMaterial);
+    mat.position.set(-2.1 + col * 1.4, 0.02, 0.5 + row * 1.4);
+    scene.add(mat);
+    // cushion
+    const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.09, 0.38),
+      new THREE.MeshLambertMaterial({ color: 0xe8c030 }));
+    cushion.position.set(-2.1 + col * 1.4, 0.065, 0.5 + row * 1.4);
+    scene.add(cushion);
+  }
+}
+
+// ===================== WALL FRAMES (for photos) =====================
+const frameMeshes = [];
+const photoTextures = [null, null, null];
+
+function makeFrame(x, y, z, rotY, w = 1.2, h = 0.9) {
+  const g = new THREE.Group();
+  // outer frame
+  const frameMat = new THREE.MeshLambertMaterial({ color: 0xd4a010 });
+  const outer = new THREE.Mesh(new THREE.BoxGeometry(w+0.14, h+0.14, 0.06), frameMat);
+  g.add(outer);
+  // inner canvas — starts dark with Thai pattern
+  const innerCanvas = document.createElement('canvas');
+  innerCanvas.width = 512; innerCanvas.height = 384;
+  const ictx = innerCanvas.getContext('2d');
+  // default: Thai art placeholder
+  ictx.fillStyle = '#2a1500';
+  ictx.fillRect(0,0,512,384);
+  ictx.strokeStyle = 'rgba(200,150,30,0.6)';
+  ictx.lineWidth = 6;
+  ictx.strokeRect(20,20,472,344);
+  ictx.font = '48px serif'; ictx.fillStyle = '#c8a030';
+  ictx.textAlign = 'center';
+  ictx.fillText('🎵', 256, 180);
+  ictx.font = '20px serif'; ictx.fillStyle = '#c8a030';
+  ictx.fillText('อัปโหลดรูปภาพ', 256, 240);
+  const tex = new THREE.CanvasTexture(innerCanvas);
+  const inner = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, h),
+    new THREE.MeshLambertMaterial({ map: tex })
+  );
+  inner.position.z = 0.04;
+  g.add(inner);
+  g.position.set(x, y, z);
+  g.rotation.y = rotY;
+  frameMeshes.push({ group: g, mesh: inner, tex, canvas: innerCanvas, ctx: ictx });
+  scene.add(g);
+}
+
+// front wall
+makeFrame(0, 2.0, -ROOM_D/2 + 0.08, 0);
+// left wall
+makeFrame(-ROOM_W/2 + 0.08, 2.0, -1.5, Math.PI/2);
+// right wall
+makeFrame(ROOM_W/2 - 0.08, 2.0, -1.5, -Math.PI/2);
+
+// Thai decorative script banner on front wall
+const bannerTex = makeCanvasTexture(512, 128, ctx => {
+  const g2 = ctx.createLinearGradient(0,0,512,0);
+  g2.addColorStop(0,'#7a3d00'); g2.addColorStop(0.5,'#c87800'); g2.addColorStop(1,'#7a3d00');
+  ctx.fillStyle = g2; ctx.fillRect(0,0,512,128);
+  ctx.strokeStyle = 'rgba(255,210,80,0.7)'; ctx.lineWidth = 3;
+  ctx.strokeRect(8,8,496,112);
+  ctx.font = 'bold 36px serif'; ctx.fillStyle = '#ffe880'; ctx.textAlign='center';
+  ctx.fillText('ห้องเรียนดนตรีไทย', 256, 60);
+  ctx.font = '18px serif'; ctx.fillStyle = '#f0d060';
+  ctx.fillText('Thai Classical Music Classroom', 256, 95);
+});
+const banner = new THREE.Mesh(
+  new THREE.PlaneGeometry(3.5, 0.7),
+  new THREE.MeshLambertMaterial({ map: bannerTex })
+);
+banner.position.set(0, 3.2, -ROOM_D/2 + 0.06);
+scene.add(banner);
+
+// ===================== LIGHTING =====================
+const ambient = new THREE.AmbientLight(0xffe8c0, 0.5);
+scene.add(ambient);
+
+// Main warm ceiling light
+const mainLight = new THREE.SpotLight(0xffcc66, 1.5, 18, Math.PI/3, 0.5);
+mainLight.position.set(0, ROOM_H - 0.1, 0);
+mainLight.castShadow = true;
+scene.add(mainLight);
+scene.add(mainLight.target);
+
+// Accent lights
+const accent1 = new THREE.PointLight(0xff6600, 0.6, 8);
+accent1.position.set(-ROOM_W/2+1, 2, -ROOM_D/2+1);
+scene.add(accent1);
+
+// ===================== CAMERA / CONTROLS =====================
+let camYaw = 0, camPitch = -0.1;
+let camX = 0, camZ = 5;
+const CAM_Y = 1.65;
+const SPEED = 0.04;
+const BOUNDS = { minX: -ROOM_W/2+0.5, maxX: ROOM_W/2-0.5, minZ: -ROOM_D/2+0.5, maxZ: ROOM_D/2-0.5 };
+const keys = {};
+
+let isDragging = false, lastMX = 0, lastMY = 0;
+
+canvas.addEventListener('mousedown', e => { isDragging = true; lastMX = e.clientX; lastMY = e.clientY; });
+window.addEventListener('mouseup', () => isDragging = false);
+window.addEventListener('mousemove', e => {
+  if (!isDragging) return;
+  camYaw   -= (e.clientX - lastMX) * 0.003;
+  camPitch -= (e.clientY - lastMY) * 0.003;
+  camPitch = Math.max(-0.6, Math.min(0.5, camPitch));
+  lastMX = e.clientX; lastMY = e.clientY;
+});
+
+// Touch
+canvas.addEventListener('touchstart', e => {
+  isDragging = true;
+  lastMX = e.touches[0].clientX; lastMY = e.touches[0].clientY;
+  e.preventDefault();
+}, { passive: false });
+canvas.addEventListener('touchend', () => isDragging = false);
+canvas.addEventListener('touchmove', e => {
+  if (!isDragging) return;
+  camYaw   -= (e.touches[0].clientX - lastMX) * 0.004;
+  camPitch -= (e.touches[0].clientY - lastMY) * 0.004;
+  camPitch = Math.max(-0.6, Math.min(0.5, camPitch));
+  lastMX = e.touches[0].clientX; lastMY = e.touches[0].clientY;
+  e.preventDefault();
+}, { passive: false });
+
+window.addEventListener('keydown', e => keys[e.code] = true);
+window.addEventListener('keyup',   e => keys[e.code] = false);
+
+// Scroll = move forward/back
+window.addEventListener('wheel', e => {
+  const dir = e.deltaY > 0 ? 1 : -1;
+  camX += Math.sin(camYaw) * dir * 0.4;
+  camZ += Math.cos(camYaw) * dir * 0.4;
+  camX = Math.max(BOUNDS.minX, Math.min(BOUNDS.maxX, camX));
+  camZ = Math.max(BOUNDS.minZ, Math.min(BOUNDS.maxZ, camZ));
+});
+
+function updateCamera() {
+  let dx = 0, dz = 0;
+  if (keys['ArrowUp']   || keys['KeyW']) { dx -= Math.sin(camYaw)*SPEED; dz -= Math.cos(camYaw)*SPEED; }
+  if (keys['ArrowDown'] || keys['KeyS']) { dx += Math.sin(camYaw)*SPEED; dz += Math.cos(camYaw)*SPEED; }
+  if (keys['ArrowLeft'] || keys['KeyA']) { dx -= Math.cos(camYaw)*SPEED; dz += Math.sin(camYaw)*SPEED; }
+  if (keys['ArrowRight']|| keys['KeyD']) { dx += Math.cos(camYaw)*SPEED; dz -= Math.sin(camYaw)*SPEED; }
+  camX = Math.max(BOUNDS.minX, Math.min(BOUNDS.maxX, camX + dx));
+  camZ = Math.max(BOUNDS.minZ, Math.min(BOUNDS.maxZ, camZ + dz));
+
+  camera.position.set(camX, CAM_Y, camZ);
+  const lookX = camX + Math.sin(camYaw) * Math.cos(camPitch);
+  const lookY = CAM_Y + Math.sin(camPitch);
+  const lookZ = camZ - Math.cos(camYaw) * Math.cos(camPitch);
+  camera.lookAt(lookX, lookY, lookZ);
+}
+
+// ===================== MINIMAP =====================
+const mmCanvas = document.getElementById('minimap-canvas');
+const mmCtx = mmCanvas.getContext('2d');
+function drawMinimap() {
+  const W = 110, H = 110;
+  mmCtx.clearRect(0,0,W,H);
+  // room outline
+  mmCtx.fillStyle = 'rgba(80,40,5,0.8)';
+  mmCtx.fillRect(5,5,W-10,H-10);
+  mmCtx.strokeStyle = '#c87820';
+  mmCtx.lineWidth = 2;
+  mmCtx.strokeRect(5,5,W-10,H-10);
+  // instruments dots
+  mmCtx.fillStyle = '#e8a020';
+  [[-3,-1],[3.5,-0.5],[0,-2.5]].forEach(([ix,iz]) => {
+    const mx = ((ix + ROOM_W/2) / ROOM_W) * (W-10) + 5;
+    const my = ((iz + ROOM_D/2) / ROOM_D) * (H-10) + 5;
+    mmCtx.beginPath(); mmCtx.arc(mx, my, 3, 0, Math.PI*2); mmCtx.fill();
+  });
+  // player dot
+  const px = ((camX + ROOM_W/2) / ROOM_W) * (W-10) + 5;
+  const pz = ((camZ + ROOM_D/2) / ROOM_D) * (H-10) + 5;
+  mmCtx.fillStyle = '#ff4400';
+  mmCtx.beginPath(); mmCtx.arc(px, pz, 5, 0, Math.PI*2); mmCtx.fill();
+  // direction arrow
+  mmCtx.strokeStyle = '#ff8800';
+  mmCtx.lineWidth = 2;
+  mmCtx.beginPath();
+  mmCtx.moveTo(px, pz);
+  mmCtx.lineTo(px + Math.sin(camYaw)*10, pz - Math.cos(camYaw)*10);
+  mmCtx.stroke();
+}
+
+// ===================== UPLOAD HANDLER =====================
+window.uploadToFrame = function(index, input) {
+  if (!input.files[0]) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const img = new Image();
+    img.onload = function() {
+      const { canvas: fc, ctx: fctx, tex } = frameMeshes[index];
+      fctx.clearRect(0,0,512,384);
+      fctx.drawImage(img, 0, 0, 512, 384);
+      tex.needsUpdate = true;
+      // update slot preview
+      const slot = document.getElementById(`slot-${index}`);
+      slot.innerHTML = `<img src="${e.target.result}" alt="preview">
+        <div class="slot-label"><span>✅ อัปโหลดแล้ว</span></div>
+        <input type="file" accept="image/*" onchange="uploadToFrame(${index}, this)">`;
+      slot.classList.add('has-image');
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(input.files[0]);
+};
+
+// Panel toggle
+let panelOpen = true;
+window.togglePanel = function() {
+  panelOpen = !panelOpen;
+  const p = document.getElementById('upload-panel');
+  const t = document.getElementById('panel-toggle');
+  p.style.transform = panelOpen ? 'translateY(-50%)' : 'translateY(-50%) translateX(220px)';
+  p.style.transition = 'transform 0.3s';
+  t.style.right = panelOpen ? '236px' : '16px';
+  t.style.transition = 'right 0.3s';
+  t.textContent = panelOpen ? '◀' : '▶';
+};
+
+// ===================== ANIMATE =====================
+let time = 0;
+function animate() {
+  requestAnimationFrame(animate);
+  time += 0.01;
+  updateCamera();
+  // gentle lantern sway
+  scene.traverse(obj => {
+    if (obj.isLight && obj.isPointLight) {
+      obj.intensity = 1.0 + Math.sin(time * 1.5 + obj.position.x) * 0.2;
+    }
+  });
+  drawMinimap();
+  renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
